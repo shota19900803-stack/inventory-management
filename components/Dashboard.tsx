@@ -1327,15 +1327,20 @@ async function updateSale(event: React.FormEvent) {
   if (unitPrice < 0 || unitCost < 0 || shippingCost < 0 || quantity <= 0) { setMessage("販売価格・原価・数量を正しく入力してください。"); return; }
   setSaving(true); setMessage("");
   try {
-    const product = products.find((item) => item.id === original.product_id);
-    if (!product) throw new Error("商品が見つかりません。");
-    const currentStock = Number(product.stock_quantity || 0), delta = Number(original.quantity) - quantity;
-    if (currentStock + delta < 0) throw new Error(`在庫が不足しています。現在庫：${currentStock}個`);
-    const { error: ue } = await supabase.from("sales_history").update({ sale_date: saleForm.sale_date, sales_channel: saleForm.sales_channel.trim() || null, order_number: saleForm.order_number.trim() || null, unit_price: unitPrice, unit_cost: unitCost, quantity, total_sales: unitPrice * quantity, total_cost: unitCost * quantity, gross_profit: (unitPrice - unitCost) * quantity - shippingCost, shipping_cost: shippingCost, notes: saleForm.notes.trim() || null }).eq("id", editingSaleId);
-    if (ue) throw ue;
-    const { error: se } = await supabase.from("products").update({ stock_quantity: currentStock + delta }).eq("id", original.product_id);
-    if (se) throw se;
-    setMessage("売上を更新し、在庫も調整しました。"); setEditingSaleId(null); setSaleForm(initialSaleForm); await loadAll();
+    const { data, error } = await supabase.rpc("update_sale_history", {
+      p_sale_id: editingSaleId,
+      p_product_id: original.product_id,
+      p_sale_date: saleForm.sale_date,
+      p_sales_channel: saleForm.sales_channel.trim() || null,
+      p_order_number: saleForm.order_number.trim() || null,
+      p_unit_price: unitPrice,
+      p_unit_cost: unitCost,
+      p_quantity: quantity,
+      p_notes: saleForm.notes.trim() || null,
+      p_shipping_cost: shippingCost,
+    });
+    if (error) throw error;
+    setMessage("売上を更新し、在庫・在庫履歴をまとめて調整しました。"); setEditingSaleId(null); setSaleForm(initialSaleForm); await loadAll();
   } catch (error: any) { setMessage(`売上更新エラー：${error?.message || String(error)}`); }
   finally { setSaving(false); }
 }
