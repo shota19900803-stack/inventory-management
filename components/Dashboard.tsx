@@ -944,17 +944,10 @@ async function deletePurchase(purchase: Purchase) {
   if (!window.confirm(`この仕入を削除しますか？\n\n数量：${purchase.quantity}個\n合計：${yen(purchase.total_cost)}`)) return;
   setSaving(true); setMessage("");
   try {
-    const product = products.find((item) => item.id === purchase.product_id);
-    const currentStock = Number(product?.stock_quantity ?? 0);
-    if (!product) throw new Error("商品が見つかりません。");
-    if (currentStock < Number(purchase.quantity)) throw new Error(`現在庫が${purchase.quantity}個未満のため削除できません。先に関連する売上を確認してください。`);
-    const { error: de } = await supabase.from("purchase_history").delete().eq("id", purchase.id);
-    if (de) throw de;
-    const { data: latestPurchase, error: latestError } = await supabase.from("purchase_history").select("unit_cost").eq("product_id", purchase.product_id).order("purchase_date", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (latestError) throw latestError;
-    const { error: se } = await supabase.from("products").update({ stock_quantity: currentStock - Number(purchase.quantity), ...(latestPurchase ? { cost_price: Number(latestPurchase.unit_cost) } : {}) }).eq("id", purchase.product_id);
-    if (se) throw se;
-    setMessage("仕入を削除し、在庫と最新仕入単価を更新しました。");
+    const { data, error } = await supabase.rpc("delete_purchase_history", { p_purchase_id: purchase.id });
+    if (error) throw error;
+    if (data?.success === false) throw new Error(data.message || "仕入を削除できませんでした。");
+    setMessage("仕入を削除し、在庫・最新仕入単価を更新しました。");
     await loadAll();
   } catch (error: any) { setMessage(`仕入削除エラー：${error?.message || String(error)}`); }
   finally { setSaving(false); }
@@ -993,18 +986,17 @@ async function savePurchase(
       const original = purchases.find((item) => item.id === editingPurchaseId);
       if (!original) throw new Error("編集対象の仕入が見つかりません。");
       if (original.product_id !== purchaseForm.product_id) throw new Error("仕入商品の変更は安全のためできません。商品を変更する場合は削除して新しく登録してください。");
-      const product = products.find((item) => item.id === original.product_id);
-      if (!product) throw new Error("商品が見つかりません。");
-      const delta = quantity - Number(original.quantity);
-      const currentStock = Number(product.stock_quantity || 0);
-      if (currentStock + delta < 0) throw new Error("数量を減らすと在庫がマイナスになるため更新できません。");
-      const { error: ue } = await supabase.from("purchase_history").update({ purchase_date: purchaseForm.purchase_date, supplier: purchaseForm.supplier.trim() || null, unit_cost: unitCost, quantity, total_cost: unitCost * quantity, notes: purchaseForm.notes.trim() || null }).eq("id", editingPurchaseId);
-      if (ue) throw ue;
-      const { data: latestPurchase, error: latestError } = await supabase.from("purchase_history").select("unit_cost").eq("product_id", original.product_id).order("purchase_date", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (latestError) throw latestError;
-      const { error: se } = await supabase.from("products").update({ stock_quantity: currentStock + delta, ...(latestPurchase ? { cost_price: Number(latestPurchase.unit_cost) } : {}) }).eq("id", original.product_id);
-      if (se) throw se;
-      setMessage("仕入を更新し、在庫と最新仕入単価を更新しました。");
+      const { data, error } = await supabase.rpc("update_purchase_history", {
+        p_purchase_id: editingPurchaseId,
+        p_product_id: original.product_id,
+        p_purchase_date: purchaseForm.purchase_date,
+        p_supplier: purchaseForm.supplier.trim() || null,
+        p_unit_cost: unitCost,
+        p_quantity: quantity,
+        p_notes: purchaseForm.notes.trim() || null,
+      });
+      if (error) throw error;
+      setMessage("仕入を更新し、在庫・最新仕入単価を更新しました。");
       setEditingPurchaseId(null); setPurchaseForm(initialPurchaseForm); await loadAll(); return;
     }
 
