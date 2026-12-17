@@ -252,8 +252,11 @@ async function loadAll() {
   setLoading(true);
 
   const PAGE_SIZE = 1000;
-  const fetchAllPages = async (buildQuery, label) => {
-    const allRows = [];
+  const fetchAllPages = async (
+    buildQuery: () => PromiseLike<{ data: any[] | null; error: { message: string } | null }>,
+    label: string
+  ): Promise<any[]> => {
+    const allRows: any[] = [];
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const result = await Promise.race([
         buildQuery().range(offset, offset + PAGE_SIZE - 1),
