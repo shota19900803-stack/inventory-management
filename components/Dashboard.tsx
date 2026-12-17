@@ -549,6 +549,12 @@ useEffect(() => {
     0
   );
 
+  // 選択月の売上に紐づく送料合計（キャンセル済み売上は monthSales 側で除外）。
+  const monthlyShippingTotal = monthSales.reduce(
+    (sum, sale) => sum + Number(sale.shipping_cost || 0),
+    0
+  );
+
   const monthlyGrossProfit = monthSales.reduce(
     (sum, sale) => sum + Number(sale.gross_profit || 0),
     0
@@ -1740,6 +1746,36 @@ async function cancelSale(sale: any) {
     ? ` (${costMonthDiffRate >= 0 ? "+" : ""}${costMonthDiffRate.toFixed(1)}%)`
     : ""}
 </div>
+              </div>
+
+              <div style={cardStyle}>
+                <div
+                  style={{
+                    color: "#6b7280",
+                    fontSize: 14,
+                  }}
+                >
+                  月間送料合計
+                </div>
+                <strong
+                  style={{
+                    fontSize: 28,
+                    display: "block",
+                    marginTop: 8,
+                    color: "#d97706",
+                  }}
+                >
+                  {yen(monthlyShippingTotal)}
+                </strong>
+                <div
+                  style={{
+                    marginTop: 5,
+                    color: "#6b7280",
+                    fontSize: 13,
+                  }}
+                >
+                  売上に登録された送料の合計
+                </div>
               </div>
 
               <div style={cardStyle}>
