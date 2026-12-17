@@ -251,64 +251,63 @@ return Array.from(set).sort().reverse();
 async function loadAll() {
   setLoading(true);
 
-  const withTimeout = async (request, label) => {
-    try {
-      return await Promise.race([
-        request,
+  const PAGE_SIZE = 1000;
+  const fetchAllPages = async (buildQuery, label) => {
+    const allRows = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const result = await Promise.race([
+        buildQuery().range(offset, offset + PAGE_SIZE - 1),
         new Promise((_, reject) =>
-          setTimeout(() => reject(new Error(label + "の読み込みがタイムアウトしました。")), 10000)
+          setTimeout(() => reject(new Error(label + "の読み込みがタイムアウトしました。")), 15000)
         ),
       ]);
-    } catch (error) {
-      return {
-        data: null,
-        error: {
-          message: error instanceof Error ? error.message : label + "の読み込みに失敗しました。",
-        },
-      };
+      if (result.error) throw new Error(result.error.message);
+      const page = result.data ?? [];
+      allRows.push(...page);
+      if (page.length < PAGE_SIZE) break;
     }
+    return allRows;
   };
 
-  const [productsResult, purchasesResult, salesResult] = await Promise.all([
-    withTimeout(
-      supabase.from("products").select("*").order("created_at", { ascending: false }).limit(1000),
+  const results = await Promise.allSettled([
+    fetchAllPages(
+      () => supabase.from("products").select("*").order("created_at", { ascending: false }),
       "商品"
     ),
-    withTimeout(
-      supabase.from("purchase_history").select("*").order("purchase_date", { ascending: false }).limit(2000),
+    fetchAllPages(
+      () => supabase.from("purchase_history").select("*").order("purchase_date", { ascending: false }).order("id", { ascending: false }),
       "仕入履歴"
     ),
-    withTimeout(
-      supabase.from("sales_history").select("*").eq("is_cancelled", false).order("created_at", { ascending: false, nullsFirst: false })
-      // 「最近の売上」は売上日ではなく、実際に登録した順で新しいものを上に表示する。
-      .order("sale_date", { ascending: false }).limit(2000),
+    fetchAllPages(
+      () => supabase.from("sales_history").select("*").eq("is_cancelled", false)
+        .order("created_at", { ascending: false, nullsFirst: false })
+        // 「最近の売上」は登録順を維持。ページングで全期間分を取得する。
+        .order("sale_date", { ascending: false }).order("id", { ascending: false }),
       "売上履歴"
     ),
   ]);
 
   let firstError = "";
-
-  if (productsResult.error) {
-    firstError ||= "商品読み込みエラー：" + productsResult.error.message;
+  if (results[0].status === "fulfilled") {
+    setProducts(results[0].value as Product[]);
   } else {
-    setProducts((productsResult.data ?? []) as Product[]);
+    firstError ||= "商品読み込みエラー：" + String(results[0].reason?.message || results[0].reason);
   }
-
-  if (purchasesResult.error) {
-    firstError ||= "仕入履歴読み込みエラー：" + purchasesResult.error.message;
+  if (results[1].status === "fulfilled") {
+    setPurchases(results[1].value as Purchase[]);
   } else {
-    setPurchases((purchasesResult.data ?? []) as Purchase[]);
+    firstError ||= "仕入履歴読み込みエラー：" + String(results[1].reason?.message || results[1].reason);
   }
-
-  if (salesResult.error) {
-    firstError ||= "売上履歴読み込みエラー：" + salesResult.error.message;
+  if (results[2].status === "fulfilled") {
+    setSales(results[2].value as Sale[]);
   } else {
-    setSales((salesResult.data ?? []) as Sale[]);
+    firstError ||= "売上履歴読み込みエラー：" + String(results[2].reason?.message || results[2].reason);
   }
 
   if (firstError) setMessage(firstError);
   setLoading(false);
 }
+
 useEffect(() => {
   loadAll();
 }, []);
