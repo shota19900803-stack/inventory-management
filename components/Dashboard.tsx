@@ -1778,39 +1778,45 @@ async function cancelSale(sale: any) {
                 </div>
               </div>
 
-              <div style={cardStyle}>
-                <div
-                  style={{
-                    color: "#6b7280",
-                    fontSize: 14,
-                  }}
-                >
-                  粗利
+            </section>
+
+            <section
+              style={{
+                ...cardStyle,
+                marginTop: 15,
+                padding: "22px 26px",
+                background: monthlyGrossProfit >= 0 ? "#ecfdf5" : "#fef2f2",
+                border: monthlyGrossProfit >= 0 ? "2px solid #86efac" : "2px solid #fca5a5",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 16,
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <div style={{ color: "#166534", fontSize: 16, fontWeight: 700 }}>
+                  今月の利益（送料差引後）
                 </div>
+                <div style={{ color: "#4b5563", fontSize: 13, marginTop: 5 }}>
+                  売上 − 売上原価 − 送料
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
                 <strong
                   style={{
-                    fontSize: 28,
+                    fontSize: 36,
+                    lineHeight: 1.2,
+                    color: monthlyGrossProfit >= 0 ? "#15803d" : "#dc2626",
                     display: "block",
-                    marginTop: 8,
-                    color:
-                      monthlyGrossProfit >= 0
-                        ? "#15803d"
-                        : "#dc2626",
                   }}
                 >
                   {yen(monthlyGrossProfit)}
                 </strong>
-
-                <div
-                  style={{
-                    marginTop: 5,
-                    color: "#6b7280",
-                  }}
-                >
+                <div style={{ marginTop: 5, color: "#166534", fontSize: 14, fontWeight: 600 }}>
                   粗利率 {grossMargin.toFixed(1)}%
                 </div>
               </div>
-
             </section>
 
             <section style={cardStyle}>
