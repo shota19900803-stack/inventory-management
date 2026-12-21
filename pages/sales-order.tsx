@@ -174,7 +174,7 @@ export default function SalesOrderPage() {
     <main style={{ minHeight: "100vh", background: "#f6f7f9", padding: "28px 18px 70px", color: "#111827", fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif" }}>
       <div style={{ maxWidth: 1100, margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
-          <div><div style={{ fontSize: 13, letterSpacing: 2, color: "#6b7280", fontWeight: 800 }}>SALES ORDER</div><h1 style={{ margin: "4px 0 0", fontSize: 32 }}>💰 注文単位で売上登録</h1><p style={{ margin: "6px 0 0", color: "#6b7280" }}>1注文に複数商品をまとめて登録。各明細で商品検索・JAN読み取り・原価履歴選択ができます。</p></div>
+          <div><div style={{ fontSize: 13, letterSpacing: 2, color: "#6b7280", fontWeight: 800 }}>SALES ORDER</div><h1 style={{ margin: "4px 0 0", fontSize: 32 }}>💰 注文単位で売上登録</h1><p style={{ margin: "6px 0 0", color: "#6b7280" }}>1注文に複数商品をまとめて登録。原価は登録時に在庫ロットをFIFOで自動計算します。</p></div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" onClick={() => router.push("/product-history")} style={secondaryButtonStyle}>📦 商品履歴</button><button type="button" onClick={() => router.push("/")} style={secondaryButtonStyle}>← 在庫管理</button></div>
         </div>
         {message && <div style={{ marginBottom: 18, padding: 14, borderRadius: 10, background: message.includes("エラー") || message.includes("不足") ? "#fff7ed" : "#ecfdf5", border: "1px solid #bbf7d0", color: "#166534", whiteSpace: "pre-wrap" }}>{message}</div>}
@@ -221,12 +221,12 @@ export default function SalesOrderPage() {
                       <select value={line.product_id} onChange={(e) => selectProduct(e.target.value, line.id)} style={inputStyle}><option value="">商品を選択（{lineProducts.length}件）</option>{lineProducts.map((product) => <option key={product.id} value={product.id}>{product.name}（JAN {product.jan_code || "—"} / 在庫 {Number(product.stock_quantity || 0)}）</option>)}</select>
                     </label>
                     <label>販売単価<input type="number" min="0" value={line.unit_price} onChange={(e) => updateLine(line.id, { unit_price: e.target.value })} style={inputStyle} /></label>
-                    <label>原価<input type="number" min="0" value={line.unit_cost} onChange={(e) => updateLine(line.id, { unit_cost: e.target.value })} style={inputStyle} /></label>
+                    <label>原価（FIFO自動計算）<input type="number" value={line.unit_cost} disabled style={{ ...inputStyle, background: "#f1f5f9", color: "#64748b" }} /></label>
                     <label>数量<input type="number" min="1" value={line.quantity} onChange={(e) => updateLine(line.id, { quantity: e.target.value })} style={inputStyle} /></label>
                   </div>
                   {line.product_id && <div style={{ marginTop: 12, padding: 12, background: insufficient ? "#fff7ed" : "#f8fafc", borderRadius: 10, fontSize: 13 }}>
                     <div style={{ display: "flex", gap: 14, flexWrap: "wrap", color: "#475569" }}><span>現在庫：<strong>{stock}個</strong></span><span>明細売上：<strong>{yen(lineSales)}</strong></span><span>明細原価：<strong>{yen(lineCost)}</strong></span>{insufficient && <strong style={{ color: "#b45309" }}>⚠ 在庫不足</strong>}</div>
-                    {linePurchases.length > 0 && <div style={{ marginTop: 10 }}><label>仕入履歴から原価を選択<select defaultValue="" onChange={(e) => selectPurchase(line.id, e.target.value)} style={{ ...inputStyle, marginTop: 5 }}><option value="">現在の原価を使用</option>{linePurchases.map((purchase) => <option key={purchase.id} value={purchase.id}>{purchase.purchase_date} / {purchase.supplier || "仕入先未設定"} / {yen(purchase.unit_cost)} / {purchase.quantity}個</option>)}</select></label></div>}
+
                   </div>}
                 </div>
               );
