@@ -3166,22 +3166,9 @@ async function cancelSale(sale: any) {
                     {yen(Number(saleForm.shipping_cost || 0))}
                   </strong>
 
-                  <strong
-                    style={{
-                      color:
-                        (Number(saleForm.unit_price || 0) * Number(saleForm.quantity || 0) -
-                          Number(saleForm.unit_cost || 0) * Number(saleForm.quantity || 0) -
-                          Number(saleForm.shipping_cost || 0)) >= 0
-                          ? "#15803d"
-                          : "#dc2626",
-                    }}
-                  >
-                    実質粗利{" "}
-                    {yen(
-                      Number(saleForm.unit_price || 0) * Number(saleForm.quantity || 0) -
-                        Number(saleForm.unit_cost || 0) * Number(saleForm.quantity || 0) -
-                        Number(saleForm.shipping_cost || 0)
-                    )}
+                  <strong>
+                    実質粗利（保存後にFIFO原価で再計算）
+                    保存後に確定
                   </strong>
                 </div>
 
