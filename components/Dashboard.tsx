@@ -2974,7 +2974,7 @@ async function cancelSale(sale: any) {
                           ...saleForm,
                           product_id: e.target.value,
                           unit_price: product?.selling_price != null ? String(product.selling_price) : saleForm.unit_price,
-                          unit_cost: product?.cost_price != null ? String(product.cost_price) : saleForm.unit_cost,
+                          unit_cost: "",
                         });
                         setSaleProductSearch("");
                       }}
@@ -3076,11 +3076,12 @@ async function cancelSale(sale: any) {
                   </label>
 
                   <label>
-                    原価（FIFO自動計算）
+                    原価（登録時にFIFO確定）
                     <input
                       style={{ ...inputStyle, background: "#f1f5f9", color: "#64748b" }}
                       type="number"
-                      value={saleForm.unit_cost}
+                      value="登録後に確定"
+                      readOnly
                       disabled
                     />
                   </label>
