@@ -1,5 +1,6 @@
 import type { AppProps } from "next/app";
 import { useEffect } from "react";
+import AuthGate from "../components/AuthGate";
 
 export default function App({ Component, pageProps }: AppProps) {
   useEffect(() => {
@@ -39,5 +40,9 @@ export default function App({ Component, pageProps }: AppProps) {
     };
   }, []);
 
-  return <Component {...pageProps} />;
+  return (
+    <AuthGate>
+      <Component {...pageProps} />
+    </AuthGate>
+  );
 }
