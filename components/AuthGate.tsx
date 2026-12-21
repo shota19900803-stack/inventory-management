@@ -7,9 +7,12 @@ export default function AuthGate({ children }: Props) {
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("shota.19900803@gmail.com");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [signedIn, setSignedIn] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -19,8 +22,13 @@ export default function AuthGate({ children }: Props) {
       setSignedIn(Boolean(data.session));
       setLoading(false);
     });
-    const { data: listener } = supabaseBrowser.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabaseBrowser.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
+      if (event === "PASSWORD_RECOVERY") {
+        setRecoveryMode(true);
+        setPasswordUpdated(false);
+        setError("");
+      }
       setSignedIn(Boolean(session));
       setLoading(false);
     });
@@ -42,6 +50,30 @@ export default function AuthGate({ children }: Props) {
     setBusy(false);
   }
 
+  async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (password.length < 8) {
+      setError("パスワードは8文字以上で設定してください。");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("確認用パスワードが一致しません。");
+      return;
+    }
+    setBusy(true);
+    const { error: updateError } = await supabaseBrowser.auth.updateUser({ password });
+    if (updateError) {
+      setError("パスワードを更新できませんでした。メールのリンクが期限切れの場合は、再設定メールをもう一度送ってください。");
+    } else {
+      setPasswordUpdated(true);
+      setRecoveryMode(false);
+      setPassword("");
+      setConfirmPassword("");
+    }
+    setBusy(false);
+  }
+
   async function handleSignOut() {
     setError("");
     const { error: signOutError } = await supabaseBrowser.auth.signOut();
@@ -50,6 +82,26 @@ export default function AuthGate({ children }: Props) {
 
   if (loading) {
     return <main style={styles.page}><div style={styles.card}>ログイン状態を確認しています…</div></main>;
+  }
+
+  if (recoveryMode) {
+    return (
+      <main style={styles.page}>
+        <form onSubmit={handlePasswordUpdate} style={styles.card}>
+          <div style={styles.eyebrow}>INVENTORY MANAGEMENT</div>
+          <h1 style={styles.title}>新しいパスワードを設定</h1>
+          <p style={styles.description}>新しいパスワードを入力してください。8文字以上で設定できます。</p>
+          <label style={styles.label} htmlFor="new-password">新しいパスワード</label>
+          <input id="new-password" type="password" autoComplete="new-password" required minLength={8} value={password}
+            onChange={(event) => setPassword(event.target.value)} style={styles.input} />
+          <label style={styles.label} htmlFor="confirm-password">新しいパスワード（確認）</label>
+          <input id="confirm-password" type="password" autoComplete="new-password" required minLength={8} value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)} style={styles.input} />
+          {error ? <p role="alert" style={styles.error}>{error}</p> : null}
+          <button type="submit" disabled={busy} style={styles.button}>{busy ? "更新中…" : "パスワードを更新"}</button>
+        </form>
+      </main>
+    );
   }
 
   if (!signedIn) {
@@ -66,8 +118,9 @@ export default function AuthGate({ children }: Props) {
           <input id="login-password" type="password" autoComplete="current-password" required value={password}
             onChange={(event) => setPassword(event.target.value)} style={styles.input} />
           {error ? <p role="alert" style={styles.error}>{error}</p> : null}
+          {passwordUpdated ? <p role="status" style={styles.success}>パスワードを更新しました。新しいパスワードでログインしてください。</p> : null}
           <button type="submit" disabled={busy} style={styles.button}>{busy ? "ログイン中…" : "ログイン"}</button>
-          <p style={styles.note}>パスワードはSupabaseの認証設定で登録したものを入力してください。</p>
+          <p style={styles.note}>パスワードを忘れた場合は、SupabaseのUsers画面から再設定メールを送信してください。</p>
         </form>
       </main>
     );
@@ -95,6 +148,7 @@ const styles: Record<string, React.CSSProperties> = {
   input: { width: "100%", boxSizing: "border-box", padding: "13px 14px", border: "1px solid #cbd5e1", borderRadius: 9, fontSize: 16 },
   button: { width: "100%", marginTop: 24, padding: 14, border: 0, borderRadius: 9, background: "#111827", color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer" },
   error: { color: "#b91c1c", fontSize: 13 },
+  success: { color: "#15803d", fontSize: 13 },
   note: { marginTop: 18, color: "#64748b", fontSize: 12, lineHeight: 1.6 },
   sessionBar: { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, padding: "8px 18px", background: "#f8fafc", color: "#475569", fontSize: 12 },
   signOut: { border: "1px solid #cbd5e1", borderRadius: 7, padding: "6px 10px", background: "#fff", cursor: "pointer" },
