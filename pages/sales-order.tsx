@@ -10,7 +10,7 @@ type SaleLine = { id: string; product_id: string; unit_price: string; unit_cost:
 
 const today = new Date().toISOString().slice(0, 10);
 function yen(value: number) { return `¥${Number(value || 0).toLocaleString()}`; }
-const newLine = (product?: Product): SaleLine => ({ id: `${Date.now()}-${Math.random()}`, product_id: product?.id ?? "", unit_price: product?.selling_price == null ? "" : String(product.selling_price), unit_cost: product?.cost_price == null ? "" : String(product.cost_price), quantity: "1" });
+const newLine = (product?: Product): SaleLine => ({ id: `${Date.now()}-${Math.random()}`, product_id: product?.id ?? "", unit_price: product?.selling_price == null ? "" : String(product.selling_price), unit_cost: "", quantity: "1" });
 
 export default function SalesOrderPage() {
   const supabase = supabaseBrowser;
@@ -110,7 +110,7 @@ export default function SalesOrderPage() {
   function setLineSearch(lineId: string, value: string) { setLineSearches((prev) => ({ ...prev, [lineId]: value })); }
   function selectProduct(id: string, lineId: string) {
     const product = productMap[id];
-    updateLine(lineId, { product_id: id, unit_price: product?.selling_price == null ? "" : String(product.selling_price), unit_cost: product?.cost_price == null ? "" : String(product.cost_price) });
+    updateLine(lineId, { product_id: id, unit_price: product?.selling_price == null ? "" : String(product.selling_price), unit_cost: "" });
     setLineSearches((prev) => ({ ...prev, [lineId]: "" }));
   }
   function selectPurchase(lineId: string, purchaseId: string) {
@@ -208,7 +208,7 @@ export default function SalesOrderPage() {
               const stock = Number(selectedProduct?.stock_quantity || 0);
               const linePurchases = purchases.filter((purchase) => purchase.product_id === line.product_id);
               const lineSales = Number(line.unit_price || 0) * Number(line.quantity || 0);
-              const lineCost = Number(line.unit_cost || 0) * Number(line.quantity || 0);
+              const lineCost = null;
               const insufficient = !!selectedProduct && Number(line.quantity || 0) > stock;
               const search = (lineSearches[line.id] || "").trim().toLowerCase();
               const lineProducts = search ? products.filter((product) => [product.name, product.jan_code, product.sku].some((value) => String(value ?? "").toLowerCase().includes(search))) : products;
@@ -221,11 +221,11 @@ export default function SalesOrderPage() {
                       <select value={line.product_id} onChange={(e) => selectProduct(e.target.value, line.id)} style={inputStyle}><option value="">商品を選択（{lineProducts.length}件）</option>{lineProducts.map((product) => <option key={product.id} value={product.id}>{product.name}（JAN {product.jan_code || "—"} / 在庫 {Number(product.stock_quantity || 0)}）</option>)}</select>
                     </label>
                     <label>販売単価<input type="number" min="0" value={line.unit_price} onChange={(e) => updateLine(line.id, { unit_price: e.target.value })} style={inputStyle} /></label>
-                    <label>原価（FIFO自動計算）<input type="number" value={line.unit_cost} disabled style={{ ...inputStyle, background: "#f1f5f9", color: "#64748b" }} /></label>
+                    <label>原価（登録時にFIFO確定）<input type="text" value="登録後に確定" readOnly disabled style={{ ...inputStyle, background: "#f1f5f9", color: "#64748b" }} /></label>
                     <label>数量<input type="number" min="1" value={line.quantity} onChange={(e) => updateLine(line.id, { quantity: e.target.value })} style={inputStyle} /></label>
                   </div>
                   {line.product_id && <div style={{ marginTop: 12, padding: 12, background: insufficient ? "#fff7ed" : "#f8fafc", borderRadius: 10, fontSize: 13 }}>
-                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap", color: "#475569" }}><span>現在庫：<strong>{stock}個</strong></span><span>明細売上：<strong>{yen(lineSales)}</strong></span><span>明細原価：<strong>{yen(lineCost)}</strong></span>{insufficient && <strong style={{ color: "#b45309" }}>⚠ 在庫不足</strong>}</div>
+                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap", color: "#475569" }}><span>現在庫：<strong>{stock}個</strong></span><span>明細売上：<strong>{yen(lineSales)}</strong></span><span>明細原価：<strong>登録後に確定</strong></span>{insufficient && <strong style={{ color: "#b45309" }}>⚠ 在庫不足</strong>}</div>
 
                   </div>}
                 </div>
@@ -234,7 +234,7 @@ export default function SalesOrderPage() {
           </section>
 
           <section style={cardStyle}><label>メモ<textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} style={{ ...inputStyle, resize: "vertical" }} placeholder="必要なら注文単位のメモを入力" /></label></section>
-          <section style={{ background: "#111827", color: "#fff", borderRadius: 14, padding: 20 }}><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}><div><div style={summaryLabel}>売上</div><strong style={summaryValue}>{yen(totals.sales)}</strong></div><div><div style={summaryLabel}>原価</div><strong style={summaryValue}>{yen(totals.cost)}</strong></div><div><div style={summaryLabel}>送料</div><strong style={summaryValue}>{yen(totals.shipping)}</strong></div><div><div style={summaryLabel}>粗利</div><strong style={{ ...summaryValue, color: totals.gross >= 0 ? "#86efac" : "#fca5a5" }}>{yen(totals.gross)}</strong></div></div><button disabled={saving} type="submit" style={{ marginTop: 18, width: "100%", border: "none", background: "#fff", color: "#111827", padding: "15px 20px", borderRadius: 10, fontWeight: 900, fontSize: 16 }}>{saving ? "登録中…" : "この注文をまとめて登録する"}</button></section>
+          <section style={{ background: "#111827", color: "#fff", borderRadius: 14, padding: 20 }}><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}><div><div style={summaryLabel}>売上</div><strong style={summaryValue}>{yen(totals.sales)}</strong></div><div><div style={summaryLabel}>原価</div><strong style={summaryValue}>登録後に確定</strong></div><div><div style={summaryLabel}>送料</div><strong style={summaryValue}>{yen(totals.shipping)}</strong></div><div><div style={summaryLabel}>粗利</div><strong style={summaryValue}>登録後に確定</strong></div></div><button disabled={saving} type="submit" style={{ marginTop: 18, width: "100%", border: "none", background: "#fff", color: "#111827", padding: "15px 20px", borderRadius: 10, fontWeight: 900, fontSize: 16 }}>{saving ? "登録中…" : "この注文をまとめて登録する"}</button></section>
         </form>
       </div>
 
