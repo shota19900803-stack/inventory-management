@@ -199,6 +199,7 @@ export default function Dashboard() {
     useState<string | null>(null);
   const [editingPurchaseId, setEditingPurchaseId] =
     useState<string | null>(null);
+  const [purchaseQuantityCorrectionMode, setPurchaseQuantityCorrectionMode] = useState(false);
   const [editingSaleId, setEditingSaleId] =
     useState<string | null>(null);
 
@@ -912,6 +913,7 @@ const salesMonthDiffRate =
 
   function openPurchase(productId = "") {
     setEditingPurchaseId(null);
+    setPurchaseQuantityCorrectionMode(false);
     setPurchaseForm({
       ...initialPurchaseForm,
       product_id: productId,
@@ -942,6 +944,7 @@ const salesMonthDiffRate =
   }
 
   function editPurchase(purchase: Purchase) {
+  setPurchaseQuantityCorrectionMode(false);
   setEditingPurchaseId(purchase.id);
   setPurchaseForm({ product_id: purchase.product_id, purchase_date: purchase.purchase_date, supplier: purchase.supplier ?? "", unit_cost: String(purchase.unit_cost ?? ""), quantity: String(purchase.quantity ?? 1), notes: purchase.notes ?? "" });
   setTab("purchases");
@@ -994,18 +997,32 @@ async function savePurchase(
       const original = purchases.find((item) => item.id === editingPurchaseId);
       if (!original) throw new Error("編集対象の仕入が見つかりません。");
       if (original.product_id !== purchaseForm.product_id) throw new Error("仕入商品の変更は安全のためできません。商品を変更する場合は削除して新しく登録してください。");
-      const { data, error } = await supabase.rpc("update_purchase_history", {
-        p_purchase_id: editingPurchaseId,
-        p_product_id: original.product_id,
-        p_purchase_date: purchaseForm.purchase_date,
-        p_supplier: purchaseForm.supplier.trim() || null,
-        p_unit_cost: unitCost,
-        p_quantity: quantity,
-        p_notes: purchaseForm.notes.trim() || null,
-      });
-      if (error) throw error;
-      setMessage("仕入を更新し、在庫・最新仕入単価を更新しました。");
-      setEditingPurchaseId(null); setPurchaseForm(initialPurchaseForm); await loadAll(); return;
+      if (purchaseQuantityCorrectionMode) {
+        if (quantity > Number(original.quantity)) {
+          throw new Error("数量訂正モードでは、登録済み数量より少ない数量への訂正のみ可能です。増やす場合は通常編集を使用してください。");
+        }
+        const { data, error } = await supabase.rpc("correct_purchase_quantity_without_stock_change", {
+          p_purchase_id: editingPurchaseId,
+          p_quantity: quantity,
+          p_notes: purchaseForm.notes.trim() || null,
+        });
+        if (error) throw error;
+        if (data?.success === false) throw new Error(data.message || "数量訂正に失敗しました。");
+        setMessage(`仕入数量を訂正しました（${original.quantity}個 → ${quantity}個）。在庫数・販売履歴・売上原価は変更していません。`);
+      } else {
+        const { data, error } = await supabase.rpc("update_purchase_history", {
+          p_purchase_id: editingPurchaseId,
+          p_product_id: original.product_id,
+          p_purchase_date: purchaseForm.purchase_date,
+          p_supplier: purchaseForm.supplier.trim() || null,
+          p_unit_cost: unitCost,
+          p_quantity: quantity,
+          p_notes: purchaseForm.notes.trim() || null,
+        });
+        if (error) throw error;
+        setMessage("仕入を更新し、在庫・最新仕入単価を更新しました。");
+      }
+      setEditingPurchaseId(null); setPurchaseQuantityCorrectionMode(false); setPurchaseForm(initialPurchaseForm); await loadAll(); return;
     }
 
     const { data, error } = await supabase.rpc(
@@ -2776,6 +2793,15 @@ async function cancelSale(sale: any) {
                   </label>
                 </div>
 
+                {editingPurchaseId && (
+                  <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, padding: 12, border: "1px solid #f59e0b", borderRadius: 10, background: "#fffbeb" }}>
+                    <input type="checkbox" checked={purchaseQuantityCorrectionMode} onChange={(e) => setPurchaseQuantityCorrectionMode(e.target.checked)} style={{ marginTop: 4 }} />
+                    <span>
+                      <strong>仕入数量の訂正（未入荷・欠品）</strong>
+                      <span style={{ display: "block", fontSize: 13, color: "#92400e", marginTop: 4 }}>在庫数・販売履歴・売上原価を変更せず、仕入数量と仕入合計だけを訂正します。棚卸し等で在庫を別途調整済みの場合に使用してください。登録済み数量より減らす場合のみ利用できます。</span>
+                    </span>
+                  </label>
+                )}
                 <div
                   style={{
                     marginTop: 15,
@@ -2810,7 +2836,7 @@ async function cancelSale(sale: any) {
                   {saving ? "保存中…" : editingPurchaseId ? "仕入を更新する" : "仕入を登録する"}
                 </button>
                 {editingPurchaseId && (
-                  <button type="button" onClick={() => { setEditingPurchaseId(null); setPurchaseForm(initialPurchaseForm); }} style={{ marginTop: 15, marginLeft: 8, border: "1px solid #d1d5db", background: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700 }}>キャンセル</button>
+                  <button type="button" onClick={() => { setEditingPurchaseId(null); setPurchaseQuantityCorrectionMode(false); setPurchaseForm(initialPurchaseForm); }} style={{ marginTop: 15, marginLeft: 8, border: "1px solid #d1d5db", background: "#fff", padding: "12px 18px", borderRadius: 10, fontWeight: 700 }}>キャンセル</button>
                 )}
               </form>
             </section>
