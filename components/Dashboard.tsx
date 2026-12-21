@@ -2941,7 +2941,7 @@ async function cancelSale(sale: any) {
                   color: "#6b7280",
                 }}
               >
-                販売価格とその時点の原価を記録して、粗利を自動計算します。
+                販売価格を入力してください。原価は登録時にDBが仕入ロットからFIFOで自動確定します。
               </p>
 
               <form onSubmit={editingSaleId ? updateSale : saveSale}>
@@ -3076,20 +3076,12 @@ async function cancelSale(sale: any) {
                   </label>
 
                   <label>
-                    原価*
+                    原価（FIFO自動計算）
                     <input
-                      style={inputStyle}
+                      style={{ ...inputStyle, background: "#f1f5f9", color: "#64748b" }}
                       type="number"
-                      value={
-                        saleForm.unit_cost
-                      }
-                      onChange={(e) =>
-                        setSaleForm({
-                          ...saleForm,
-                          unit_cost:
-                            e.target.value,
-                        })
-                      }
+                      value={saleForm.unit_cost}
+                      disabled
                     />
                   </label>
 
