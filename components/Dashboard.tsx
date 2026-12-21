@@ -2668,37 +2668,46 @@ async function cancelSale(sale: any) {
                 >
                   <label>
                     商品*
-                    <input
-                      style={inputStyle}
-                      type="search"
-                      value={purchaseProductSearch}
-                      onChange={(e) => setPurchaseProductSearch(e.target.value)}
-                      placeholder="商品名・JAN・SKU・型番・ブランドで検索"
-                    />
-                    <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>
-                      {purchaseProductSearch.trim() ? filteredPurchaseProducts.length + "件が該当" : products.length + "件の商品から選択"}
-                    </div>
-                    <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
-                      <select
-                        style={{ ...inputStyle, flex: 1 }}
-                        value={purchaseForm.product_id}
-                        onChange={(e) => setPurchaseForm({ ...purchaseForm, product_id: e.target.value })}
-                      >
-                        <option value="">商品を選択</option>
-                        {filteredPurchaseProducts.map((product) => (
-                          <option key={product.id} value={product.id}>
-                            {product.name}{product.jan_code ? "　[" + product.jan_code + "]" : ""}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => startJanScanner("purchase")}
-                        style={{ border: "none", background: "#15803d", color: "#fff", borderRadius: 10, padding: "12px 14px", fontWeight: 800, whiteSpace: "nowrap", cursor: "pointer" }}
-                      >
-                        📷 JAN
-                      </button>
-                    </div>
+                    {editingPurchaseId ? (
+                      <div style={{ ...inputStyle, background: "#f3f4f6", color: "#374151" }}>
+                        {productMap[purchaseForm.product_id]?.name ?? "登録済みの商品"}
+                        {productMap[purchaseForm.product_id]?.jan_code ? " [" + productMap[purchaseForm.product_id].jan_code + "]" : ""}
+                      </div>
+                    ) : (
+                      <>
+                        <input
+                          style={inputStyle}
+                          type="search"
+                          value={purchaseProductSearch}
+                          onChange={(e) => setPurchaseProductSearch(e.target.value)}
+                          placeholder="商品名・JAN・SKU・型番・ブランドで検索"
+                        />
+                        <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>
+                          {purchaseProductSearch.trim() ? filteredPurchaseProducts.length + "件が該当" : products.length + "件の商品から選択"}
+                        </div>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
+                          <select
+                            style={{ ...inputStyle, flex: 1 }}
+                            value={purchaseForm.product_id}
+                            onChange={(e) => setPurchaseForm({ ...purchaseForm, product_id: e.target.value })}
+                          >
+                            <option value="">商品を選択</option>
+                            {filteredPurchaseProducts.map((product) => (
+                              <option key={product.id} value={product.id}>
+                                {product.name}{product.jan_code ? "　[" + product.jan_code + "]" : ""}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => startJanScanner("purchase")}
+                            style={{ border: "none", background: "#15803d", color: "#fff", borderRadius: 10, padding: "12px 14px", fontWeight: 800, whiteSpace: "nowrap", cursor: "pointer" }}
+                          >
+                            📷 JAN
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </label>
                   <label>
                     仕入日
