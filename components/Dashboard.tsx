@@ -934,10 +934,8 @@ const salesMonthDiffRate =
         product?.selling_price != null
           ? String(product.selling_price)
           : "",
-      unit_cost:
-        product?.cost_price != null
-          ? String(product.cost_price)
-          : "",
+      // 売上原価は最新仕入単価ではなく、登録時にFIFOロットから確定する。
+      unit_cost: "",
     });
 
     setTab("sales");
