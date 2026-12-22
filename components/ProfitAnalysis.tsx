@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "../lib/supabase";
+import { fetchAllPages } from "../lib/inventory";
 
 type Sale = {
   id: string;
@@ -65,30 +66,36 @@ export default function ProfitAnalysis() {
     (async () => {
       setLoading(true);
       const [salesResult, costResult, expenseResult] = await Promise.all([
-        sb
-          .from("sales_history")
-          .select("id,sale_date,sales_channel,quantity,total_sales,total_cost,shipping_cost,is_cancelled")
-          .eq("is_cancelled", false)
-          .order("sale_date", { ascending: false })
-          .limit(20000),
-        sb
-          .from("marketplace_cost_entries")
-          .select("id,platform,expense_month,billing_month,fee_type,description,amount,total_amount,status,source_filename")
-          .order("expense_month", { ascending: false })
-          .limit(20000),
-        sb
-          .from("expense_entries")
-          .select("id,entry_date,category,description,amount,vendor")
-          .order("entry_date", { ascending: false })
-          .limit(10000),
+        fetchAllPages<Sale>(() =>
+          sb
+            .from("sales_history")
+            .select("id,sale_date,sales_channel,quantity,total_sales,total_cost,shipping_cost,is_cancelled")
+            .eq("is_cancelled", false)
+            .order("sale_date", { ascending: false })
+            .order("id", { ascending: false })
+        ),
+        fetchAllPages<MarketplaceCost>(() =>
+          sb
+            .from("marketplace_cost_entries")
+            .select("id,platform,expense_month,billing_month,fee_type,description,amount,total_amount,status,source_filename")
+            .order("expense_month", { ascending: false })
+            .order("id", { ascending: false })
+        ),
+        fetchAllPages<Expense>(() =>
+          sb
+            .from("expense_entries")
+            .select("id,entry_date,category,description,amount,vendor")
+            .order("entry_date", { ascending: false })
+            .order("id", { ascending: false })
+        ),
       ]);
 
       if (!alive) return;
       const errors = [salesResult.error, costResult.error, expenseResult.error].filter(Boolean);
       if (errors.length) setMessage(`一部データを読み込めませんでした：${errors[0]?.message}`);
-      setSales((salesResult.data ?? []) as Sale[]);
-      setMarketplaceCosts((costResult.data ?? []) as MarketplaceCost[]);
-      setExpenses((expenseResult.data ?? []) as Expense[]);
+      setSales(salesResult.data);
+      setMarketplaceCosts(costResult.data);
+      setExpenses(expenseResult.data);
       setLoading(false);
     })();
     return () => { alive = false; };

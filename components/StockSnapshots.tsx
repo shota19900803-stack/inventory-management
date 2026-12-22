@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "../lib/supabase";
+import { fetchAllPages, fifoInventoryValueByProduct, type InventoryPurchase, type InventorySale } from "../lib/inventory";
 
 type Product = { id: string; name: string; jan_code?: string | null; stock_quantity?: number | null; cost_price?: number | null };
 type Item = { id: string; name: string; jan_code: string | null; quantity: number; cost_price: number; value: number };
@@ -12,6 +13,8 @@ const dateLabel = (s: string) => s.replace(/-/g, "/");
 export default function StockSnapshots() {
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [purchases, setPurchases] = useState<InventoryPurchase[]>([]);
+  const [sales, setSales] = useState<InventorySale[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -20,16 +23,20 @@ export default function StockSnapshots() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [p, s] = await Promise.all([
-      supabaseBrowser.from("products").select("id,name,jan_code,stock_quantity,cost_price").limit(10000),
+    const [p, s, pu, sa] = await Promise.all([
+      fetchAllPages<Product>(() => supabaseBrowser.from("products").select("id,name,jan_code,stock_quantity,cost_price").order("created_at", { ascending: false })),
       supabaseBrowser.from("inventory_snapshots").select("*").order("snapshot_date", { ascending: false }).limit(120),
+      fetchAllPages<InventoryPurchase>(() => supabaseBrowser.from("purchase_history").select("id,product_id,purchase_date,quantity,unit_cost,created_at").order("purchase_date", { ascending: false }).order("id", { ascending: false })),
+      fetchAllPages<InventorySale>(() => supabaseBrowser.from("sales_history").select("id,product_id,sale_date,quantity,is_cancelled,created_at").order("sale_date", { ascending: false }).order("id", { ascending: false })),
     ]);
-    if (p.error || s.error) {
-      setMessage(`読み込みエラー：${p.error?.message || s.error?.message}`);
+    if (p.error || s.error || pu.error || sa.error) {
+      setMessage(`読み込みエラー：${p.error?.message || s.error?.message || pu.error?.message || sa.error?.message}`);
       setLoading(false);
       return;
     }
-    setProducts((p.data || []) as Product[]);
+    setProducts(p.data);
+    setPurchases(pu.data);
+    setSales(sa.data);
     setSnapshots((s.data || []) as Snapshot[]);
     setLoading(false);
   }, []);
@@ -37,19 +44,24 @@ export default function StockSnapshots() {
   const saveSnapshot = useCallback(async (silent = false) => {
     setSaving(true);
     if (!silent) setMessage("");
-    const { data, error } = await supabaseBrowser.from("products").select("id,name,jan_code,stock_quantity,cost_price").limit(10000);
-    if (error) {
-      setMessage(`在庫の取得に失敗しました：${error.message}`);
+    const [p, pu, sa] = await Promise.all([
+      fetchAllPages<Product>(() => supabaseBrowser.from("products").select("id,name,jan_code,stock_quantity,cost_price").order("created_at", { ascending: false })),
+      fetchAllPages<InventoryPurchase>(() => supabaseBrowser.from("purchase_history").select("id,product_id,purchase_date,quantity,unit_cost,created_at").order("purchase_date", { ascending: false }).order("id", { ascending: false })),
+      fetchAllPages<InventorySale>(() => supabaseBrowser.from("sales_history").select("id,product_id,sale_date,quantity,is_cancelled,created_at").order("sale_date", { ascending: false }).order("id", { ascending: false })),
+    ]);
+    if (p.error || pu.error || sa.error) {
+      setMessage(`在庫の取得に失敗しました：${p.error?.message || pu.error?.message || sa.error?.message}`);
       setSaving(false);
       return;
     }
-    const rows = (data || []) as Product[];
+    const rows = p.data;
+    const valueByProduct = fifoInventoryValueByProduct(rows, pu.data, sa.data);
     const items: Item[] = rows
       .filter((p) => Number(p.stock_quantity || 0) !== 0)
       .map((p) => {
         const quantity = Number(p.stock_quantity || 0);
         const cost_price = Number(p.cost_price || 0);
-        return { id: p.id, name: p.name, jan_code: p.jan_code || null, quantity, cost_price, value: quantity * cost_price };
+        return { id: p.id, name: p.name, jan_code: p.jan_code || null, quantity, cost_price, value: valueByProduct[p.id] || 0 };
       });
     const total_units = items.reduce((sum, p) => sum + p.quantity, 0);
     const stock_value = items.reduce((sum, p) => sum + p.value, 0);
@@ -82,7 +94,7 @@ export default function StockSnapshots() {
 
   const selected = useMemo(() => snapshots.find((s) => s.snapshot_date === selectedDate) || snapshots[0], [snapshots, selectedDate]);
   const previous = useMemo(() => selected ? snapshots.filter((s) => s.snapshot_date < selected.snapshot_date).sort((a, b) => b.snapshot_date.localeCompare(a.snapshot_date))[0] : undefined, [snapshots, selected]);
-  const currentValue = products.reduce((sum, p) => sum + Number(p.stock_quantity || 0) * Number(p.cost_price || 0), 0);
+  const currentValue = Object.values(fifoInventoryValueByProduct(products, purchases, sales)).reduce((sum, v) => sum + v, 0);
   const currentUnits = products.reduce((sum, p) => sum + Number(p.stock_quantity || 0), 0);
   const changed = useMemo(() => {
     if (!selected || !previous) return [];
