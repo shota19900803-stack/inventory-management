@@ -3,6 +3,16 @@ import { supabaseBrowser } from "../lib/supabase";
 
 type Props = { children: ReactNode };
 
+// Supabaseの再設定リンクはURLハッシュ（#...&type=recovery）で戻ってくる。
+// クライアント初期化時にハッシュが消費され、PASSWORD_RECOVERYイベントを
+// 取りこぼすことがあるため、初回レンダリング時点でURLを直接判定する。
+function isRecoveryUrl(): boolean {
+  if (typeof window === "undefined") return false;
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const search = new URLSearchParams(window.location.search);
+  return hash.get("type") === "recovery" || search.get("type") === "recovery";
+}
+
 export default function AuthGate({ children }: Props) {
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("shota.19900803@gmail.com");
@@ -11,11 +21,12 @@ export default function AuthGate({ children }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [signedIn, setSignedIn] = useState(false);
-  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState<boolean>(() => isRecoveryUrl());
   const [passwordUpdated, setPasswordUpdated] = useState(false);
 
   useEffect(() => {
     let mounted = true;
+    if (isRecoveryUrl()) setRecoveryMode(true);
     supabaseBrowser.auth.getSession().then(({ data, error: sessionError }) => {
       if (!mounted) return;
       if (sessionError) setError("ログイン状態を確認できませんでした。ページを再読み込みしてください。");
@@ -70,6 +81,11 @@ export default function AuthGate({ children }: Props) {
       setRecoveryMode(false);
       setPassword("");
       setConfirmPassword("");
+      // URLに残った再設定トークンを消し、新しいパスワードで
+      // ログインし直してもらう。
+      window.history.replaceState(null, "", window.location.pathname);
+      await supabaseBrowser.auth.signOut();
+      setSignedIn(false);
     }
     setBusy(false);
   }
