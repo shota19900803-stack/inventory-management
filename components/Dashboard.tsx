@@ -664,7 +664,7 @@ const salesMonthDiffRate =
       : 0;
 
   // 在庫評価は products.cost_price × 在庫数 ではなく、
-  // 仕入ロットをFIFOで消化した「実際に残っている在庫」の仕入額を使う。
+  // 実際に残っている仕入ロット（原価ごと）で計算した在庫の仕入額を使う。
   // 例：890円×1個 + 2,000円×1個が残っていれば、在庫仕入金額は2,890円。
   const inventoryCostByProduct = useMemo(() => {
     const result: Record<string, number> = {};
@@ -676,40 +676,22 @@ const salesMonthDiffRate =
         continue;
       }
 
-      const lots = purchases
-        .filter((purchase) => purchase.product_id === product.id && Number(purchase.quantity || 0) > 0)
-        .sort((a, b) => {
-          const dateDiff = String(a.purchase_date).localeCompare(String(b.purchase_date));
-          if (dateDiff !== 0) return dateDiff;
-          const createdDiff = String(a.created_at || "").localeCompare(String(b.created_at || ""));
-          if (createdDiff !== 0) return createdDiff;
-          return String(a.id).localeCompare(String(b.id));
-        })
-        .map((purchase) => ({
-          remaining: Number(purchase.quantity || 0),
-          unitCost: Number(purchase.unit_cost || 0),
-        }));
-
-      const sold = sales
-        .filter((sale) => sale.product_id === product.id && !sale.is_cancelled && Number(sale.quantity || 0) > 0)
-        .sort((a, b) => {
-          const dateDiff = String(a.sale_date).localeCompare(String(b.sale_date));
-          if (dateDiff !== 0) return dateDiff;
-          const createdDiff = String(a.created_at || "").localeCompare(String(b.created_at || ""));
-          if (createdDiff !== 0) return createdDiff;
-          return String(a.id).localeCompare(String(b.id));
-        });
-
-      // 仕入ロットを古い順に売上数量で消化する。
-      for (const sale of sold) {
-        let remainingSaleQty = Number(sale.quantity || 0);
-        for (const lot of lots) {
-          if (remainingSaleQty <= 0) break;
-          const consume = Math.min(lot.remaining, remainingSaleQty);
-          lot.remaining -= consume;
-          remainingSaleQty -= consume;
+      const remainingByCost = new Map<number, number>();
+      for (const purchase of purchases) {
+        if (purchase.product_id !== product.id || Number(purchase.quantity || 0) <= 0) continue;
+        const cost = Number(purchase.unit_cost || 0);
+        remainingByCost.set(cost, (remainingByCost.get(cost) || 0) + Number(purchase.quantity || 0));
+      }
+      for (const sale of sales) {
+        if (sale.product_id !== product.id || sale.is_cancelled || Number(sale.quantity || 0) <= 0) continue;
+        const cost = Number(sale.unit_cost || 0);
+        if (remainingByCost.has(cost)) {
+          remainingByCost.set(cost, (remainingByCost.get(cost) || 0) - Number(sale.quantity || 0));
         }
       }
+      const lots = [...remainingByCost.entries()]
+        .filter(([, remaining]) => remaining > 0)
+        .map(([unitCost, remaining]) => ({ remaining, unitCost }));
 
       const lotStock = lots.reduce((sum, lot) => sum + lot.remaining, 0);
 
@@ -934,7 +916,7 @@ const salesMonthDiffRate =
         product?.selling_price != null
           ? String(product.selling_price)
           : "",
-      // 売上原価は最新仕入単価ではなく、登録時にFIFOロットから確定する。
+      // 売上原価は最新仕入単価ではなく、登録時に原価の高いロットから確定する。
       unit_cost: "",
     });
 
@@ -996,6 +978,9 @@ async function savePurchase(
       if (!original) throw new Error("編集対象の仕入が見つかりません。");
       if (original.product_id !== purchaseForm.product_id) throw new Error("仕入商品の変更は安全のためできません。商品を変更する場合は削除して新しく登録してください。");
       if (purchaseQuantityCorrectionMode) {
+        if (unitCost !== Number(original.unit_cost ?? 0) || purchaseForm.purchase_date !== original.purchase_date || purchaseForm.supplier.trim() !== (original.supplier ?? "")) {
+          throw new Error("数量訂正モードでは仕入単価・仕入日・仕入先は変更されません。金額を変更する場合は「仕入数量の訂正」のチェックを外してから更新してください。");
+        }
         if (quantity > Number(original.quantity)) {
           throw new Error("数量訂正モードでは、登録済み数量より少ない数量への訂正のみ可能です。増やす場合は通常編集を使用してください。");
         }
@@ -2342,7 +2327,7 @@ async function cancelSale(sale: any) {
                               textAlign: "right",
                               fontWeight: 700,
                             }}
-                            title="仕入履歴をFIFOで消化して残在庫の仕入額を計算"
+                            title="残っている仕入ロットから在庫の仕入額を計算"
                           >
                             {yen(inventoryCostByProduct[product.id] ?? 0)}
                           </td>
@@ -2744,8 +2729,9 @@ async function cancelSale(sale: any) {
                   </label>
 
                   <label>
-                    仕入単価*
+                    仕入単価*{purchaseQuantityCorrectionMode ? "（数量訂正モードでは変更不可）" : ""}
                     <input
+                      disabled={purchaseQuantityCorrectionMode}
                       style={inputStyle}
                       type="text"
                       inputMode="numeric"
@@ -2805,7 +2791,7 @@ async function cancelSale(sale: any) {
                     <input type="checkbox" checked={purchaseQuantityCorrectionMode} onChange={(e) => setPurchaseQuantityCorrectionMode(e.target.checked)} style={{ marginTop: 4 }} />
                     <span>
                       <strong>仕入数量の訂正（未入荷・欠品）</strong>
-                      <span style={{ display: "block", fontSize: 13, color: "#92400e", marginTop: 4 }}>在庫数・販売履歴・売上原価を変更せず、仕入数量と仕入合計だけを訂正します。棚卸し等で在庫を別途調整済みの場合に使用してください。登録済み数量より減らす場合のみ利用できます。</span>
+                      <span style={{ display: "block", fontSize: 13, color: "#92400e", marginTop: 4 }}>在庫数・販売履歴・売上原価を変更せず、仕入数量だけを訂正します。仕入単価・仕入日・仕入先は変更されません。金額を変更する場合はチェックを外してください。棚卸し等で在庫を別途調整済みの場合に使用してください。登録済み数量より減らす場合のみ利用できます。</span>
                     </span>
                   </label>
                 )}
@@ -2948,7 +2934,7 @@ async function cancelSale(sale: any) {
                   color: "#6b7280",
                 }}
               >
-                販売価格を入力してください。原価は登録時にDBが仕入ロットからFIFOで自動確定します。
+                販売価格を入力してください。原価は登録時にDBが仕入ロットから原価の高い順に自動確定します。
               </p>
 
               <form onSubmit={editingSaleId ? updateSale : saveSale}>
@@ -3083,7 +3069,7 @@ async function cancelSale(sale: any) {
                   </label>
 
                   <label>
-                    原価（登録時にFIFO確定）
+                    原価（登録時に高い順で確定）
                     <input
                       style={{ ...inputStyle, background: "#f1f5f9", color: "#64748b" }}
                       type="number"
@@ -3174,7 +3160,7 @@ async function cancelSale(sale: any) {
                   </strong>
 
                   <strong>
-                    実質粗利（保存後にFIFO原価で再計算）
+                    実質粗利（保存後に原価の高い順で再計算）
                     保存後に確定
                   </strong>
                 </div>
