@@ -1,5 +1,5 @@
 // 在庫金額の共通計算と、Supabaseの取得上限（1,000件）を避ける全件取得。
-// 在庫評価は全画面で統一し、仕入ロットをFIFOで消化した
+// 在庫評価は全画面で統一し、仕入ロットを原価の高い順に消化した
 // 「実際に残っている在庫」の仕入額を使う。
 
 export type InventoryProduct = {
@@ -43,7 +43,7 @@ export async function fetchAllPages<T>(
   return { data: allRows, error: null };
 }
 
-// 商品ごとの在庫金額（FIFO）。履歴と在庫数が合わない商品は
+// 商品ごとの在庫金額（原価の高い順に消化）。履歴と在庫数が合わない商品は
 // 従来どおり原価×在庫数へフォールバックする。
 export function fifoInventoryValueByProduct(
   products: InventoryProduct[],
@@ -66,6 +66,8 @@ export function fifoInventoryValueByProduct(
           Number(purchase.quantity || 0) > 0
       )
       .sort((a, b) => {
+        const costDiff = Number(b.unit_cost || 0) - Number(a.unit_cost || 0);
+        if (costDiff !== 0) return costDiff;
         const dateDiff = String(a.purchase_date).localeCompare(
           String(b.purchase_date)
         );

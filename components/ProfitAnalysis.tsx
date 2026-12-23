@@ -232,7 +232,7 @@ export default function ProfitAnalysis() {
         <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
           {[
             ["売上", total.sales],
-            ["FIFO商品原価", total.cost],
+            ["商品原価（高い順）", total.cost],
             ["送料", total.shipping],
             ["商品粗利", total.productGross],
             ["モール費用", total.marketplaceFee],
@@ -257,7 +257,7 @@ export default function ProfitAnalysis() {
           </div>
           <div style={{ overflowX: "auto", marginTop: 14 }}>
             <table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse" }}>
-              <thead><tr>{["販売先", "売上", "FIFO原価", "送料", "モール費用", "費用の根拠", "実質粗利", "粗利率"].map((h) => <th key={h} style={{ padding: 10, borderBottom: "2px solid #e5e7eb", textAlign: h === "販売先" || h === "費用の根拠" ? "left" : "right", whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
+              <thead><tr>{["販売先", "売上", "原価（高い順）", "送料", "モール費用", "費用の根拠", "実質粗利", "粗利率"].map((h) => <th key={h} style={{ padding: 10, borderBottom: "2px solid #e5e7eb", textAlign: h === "販売先" || h === "費用の根拠" ? "left" : "right", whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r) => <tr key={r.channel}>
                   <td style={{ padding: 10, borderBottom: "1px solid #f1f5f9", fontWeight: 800 }}>{channelLabel[r.channel]}</td>
@@ -289,7 +289,7 @@ export default function ProfitAnalysis() {
           <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 20 }}>
             <h2 style={{ margin: 0 }}>計算の考え方</h2>
             <div style={{ marginTop: 12, color: "#475569", lineHeight: 1.8 }}>
-              <div><b>商品粗利</b> ＝ 売上 − FIFO商品原価</div>
+              <div><b>商品粗利</b> ＝ 売上 − 商品原価（高い順）</div>
               <div><b>実質粗利</b> ＝ 商品粗利 − 送料 − モール費用</div>
               <div><b>営業利益（簡易）</b> ＝ 実質粗利 − 一般経費</div>
             </div>
