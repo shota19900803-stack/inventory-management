@@ -1,5 +1,5 @@
 // 在庫金額の共通計算と、Supabaseの取得上限（1,000件）を避ける全件取得。
-// 在庫評価は全画面で統一し、仕入ロットを原価の高い順に消化した
+// 在庫評価は全画面で統一し、実際に残っている仕入ロット（原価ごと）で計算した
 // 「実際に残っている在庫」の仕入額を使う。
 
 export type InventoryProduct = {
@@ -22,6 +22,7 @@ export type InventorySale = {
   product_id: string;
   sale_date: string;
   quantity?: number | null;
+  unit_cost?: number | null;
   is_cancelled?: boolean | null;
   created_at?: string | null;
 };
@@ -43,7 +44,7 @@ export async function fetchAllPages<T>(
   return { data: allRows, error: null };
 }
 
-// 商品ごとの在庫金額（原価の高い順に消化）。履歴と在庫数が合わない商品は
+// 商品ごとの在庫金額（残ロットベース）。履歴と在庫数が合わない商品は
 // 従来どおり原価×在庫数へフォールバックする。
 export function fifoInventoryValueByProduct(
   products: InventoryProduct[],
@@ -59,58 +60,28 @@ export function fifoInventoryValueByProduct(
       continue;
     }
 
-    const lots = purchases
-      .filter(
-        (purchase) =>
-          purchase.product_id === product.id &&
-          Number(purchase.quantity || 0) > 0
-      )
-      .sort((a, b) => {
-        const costDiff = Number(b.unit_cost || 0) - Number(a.unit_cost || 0);
-        if (costDiff !== 0) return costDiff;
-        const dateDiff = String(a.purchase_date).localeCompare(
-          String(b.purchase_date)
-        );
-        if (dateDiff !== 0) return dateDiff;
-        const createdDiff = String(a.created_at || "").localeCompare(
-          String(b.created_at || "")
-        );
-        if (createdDiff !== 0) return createdDiff;
-        return String(a.id).localeCompare(String(b.id));
-      })
-      .map((purchase) => ({
-        remaining: Number(purchase.quantity || 0),
-        unitCost: Number(purchase.unit_cost || 0),
-      }));
-
-    const sold = sales
-      .filter(
-        (sale) =>
-          sale.product_id === product.id &&
-          !sale.is_cancelled &&
-          Number(sale.quantity || 0) > 0
-      )
-      .sort((a, b) => {
-        const dateDiff = String(a.sale_date).localeCompare(
-          String(b.sale_date)
-        );
-        if (dateDiff !== 0) return dateDiff;
-        const createdDiff = String(a.created_at || "").localeCompare(
-          String(b.created_at || "")
-        );
-        if (createdDiff !== 0) return createdDiff;
-        return String(a.id).localeCompare(String(b.id));
-      });
-
-    for (const sale of sold) {
-      let remainingSaleQty = Number(sale.quantity || 0);
-      for (const lot of lots) {
-        if (remainingSaleQty <= 0) break;
-        const consume = Math.min(lot.remaining, remainingSaleQty);
-        lot.remaining -= consume;
-        remainingSaleQty -= consume;
+    // 実際に残っているロット = 仕入数量 − 過去売上（原価ごと）。
+    // 売上原価は登録時にロット原価で確定するため、原価ごとに差し引ける。
+    const remainingByCost = new Map<number, number>();
+    for (const purchase of purchases) {
+      if (purchase.product_id !== product.id) continue;
+      const qty = Number(purchase.quantity || 0);
+      if (qty <= 0) continue;
+      const cost = Number(purchase.unit_cost || 0);
+      remainingByCost.set(cost, (remainingByCost.get(cost) || 0) + qty);
+    }
+    for (const sale of sales) {
+      if (sale.product_id !== product.id || sale.is_cancelled) continue;
+      const qty = Number(sale.quantity || 0);
+      if (qty <= 0) continue;
+      const cost = Number((sale as any).unit_cost || 0);
+      if (remainingByCost.has(cost)) {
+        remainingByCost.set(cost, (remainingByCost.get(cost) || 0) - qty);
       }
     }
+    const lots = [...remainingByCost.entries()]
+      .filter(([, remaining]) => remaining > 0)
+      .map(([unitCost, remaining]) => ({ remaining, unitCost }));
 
     const lotStock = lots.reduce((sum, lot) => sum + lot.remaining, 0);
 

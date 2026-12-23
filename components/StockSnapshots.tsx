@@ -27,7 +27,7 @@ export default function StockSnapshots() {
       fetchAllPages<Product>(() => supabaseBrowser.from("products").select("id,name,jan_code,stock_quantity,cost_price").order("created_at", { ascending: false })),
       supabaseBrowser.from("inventory_snapshots").select("*").order("snapshot_date", { ascending: false }).limit(120),
       fetchAllPages<InventoryPurchase>(() => supabaseBrowser.from("purchase_history").select("id,product_id,purchase_date,quantity,unit_cost,created_at").order("purchase_date", { ascending: false }).order("id", { ascending: false })),
-      fetchAllPages<InventorySale>(() => supabaseBrowser.from("sales_history").select("id,product_id,sale_date,quantity,is_cancelled,created_at").order("sale_date", { ascending: false }).order("id", { ascending: false })),
+      fetchAllPages<InventorySale>(() => supabaseBrowser.from("sales_history").select("id,product_id,sale_date,quantity,unit_cost,is_cancelled,created_at").order("sale_date", { ascending: false }).order("id", { ascending: false })),
     ]);
     if (p.error || s.error || pu.error || sa.error) {
       setMessage(`読み込みエラー：${p.error?.message || s.error?.message || pu.error?.message || sa.error?.message}`);
@@ -47,7 +47,7 @@ export default function StockSnapshots() {
     const [p, pu, sa] = await Promise.all([
       fetchAllPages<Product>(() => supabaseBrowser.from("products").select("id,name,jan_code,stock_quantity,cost_price").order("created_at", { ascending: false })),
       fetchAllPages<InventoryPurchase>(() => supabaseBrowser.from("purchase_history").select("id,product_id,purchase_date,quantity,unit_cost,created_at").order("purchase_date", { ascending: false }).order("id", { ascending: false })),
-      fetchAllPages<InventorySale>(() => supabaseBrowser.from("sales_history").select("id,product_id,sale_date,quantity,is_cancelled,created_at").order("sale_date", { ascending: false }).order("id", { ascending: false })),
+      fetchAllPages<InventorySale>(() => supabaseBrowser.from("sales_history").select("id,product_id,sale_date,quantity,unit_cost,is_cancelled,created_at").order("sale_date", { ascending: false }).order("id", { ascending: false })),
     ]);
     if (p.error || pu.error || sa.error) {
       setMessage(`在庫の取得に失敗しました：${p.error?.message || pu.error?.message || sa.error?.message}`);
