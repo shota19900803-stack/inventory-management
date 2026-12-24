@@ -710,6 +710,10 @@ const salesMonthDiffRate =
     0
   );
 
+  const stockedProductCount = products.filter(
+    (product) => Number(product.stock_quantity || 0) > 0
+  ).length;
+
   const lowStockProducts = products.filter(
     (product) => Number(product.stock_quantity || 0) <= 0
   );
@@ -1509,7 +1513,7 @@ async function cancelSale(sale: any) {
                 border: "1px solid #e5e7eb",
               }}
             >
-              商品数 <strong>{products.length}</strong>
+              在庫商品 <strong>{stockedProductCount}</strong>
             </div>
 
             <div
