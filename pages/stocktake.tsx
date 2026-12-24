@@ -15,6 +15,7 @@ type Product = {
 
 type CountLine = Product & {
   actualQuantity: number;
+  differenceUnitCost?: number;
 };
 
 const normalizeJan = (value: string) => value.replace(/\D/g, "");
@@ -28,6 +29,7 @@ export default function StocktakePage() {
   const [janInput, setJanInput] = useState("");
   const [selected, setSelected] = useState<CountLine | null>(null);
   const [actualQuantity, setActualQuantity] = useState("0");
+  const [differenceUnitCost, setDifferenceUnitCost] = useState("");
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -143,6 +145,7 @@ export default function StocktakePage() {
     const line: CountLine = { ...product, actualQuantity: next };
     setSelected(line);
     setActualQuantity(String(next));
+    setDifferenceUnitCost(String(existing?.differenceUnitCost ?? product.cost_price ?? ""));
     setJanInput(jan);
     setMessage(`${product.name} を読み取りました`);
   };
@@ -152,6 +155,7 @@ export default function StocktakePage() {
     const next = existing?.actualQuantity ?? Number(product.stock_quantity ?? 0);
     setSelected({ ...product, actualQuantity: next });
     setActualQuantity(String(next));
+    setDifferenceUnitCost(String(existing?.differenceUnitCost ?? product.cost_price ?? ""));
     setJanInput(normalizeJan(product.jan_code ?? ""));
     setMessage(`${product.name} を選択しました`);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -160,7 +164,7 @@ export default function StocktakePage() {
   const applyCount = () => {
     if (!selected) return;
     const quantity = Math.max(0, Number.parseInt(actualQuantity || "0", 10) || 0);
-    const nextLine: CountLine = { ...selected, actualQuantity: quantity };
+    const nextLine: CountLine = { ...selected, actualQuantity: quantity, differenceUnitCost: Math.max(0, Number(differenceUnitCost || 0)) };
     setLines((current) => {
       const exists = current.some((line) => line.id === selected.id);
       return exists
@@ -180,17 +184,23 @@ export default function StocktakePage() {
       setMessage("まだ棚卸し商品がありません。");
       return;
     }
-    if (!confirm(`${lines.length}商品の実在庫を確定します。よろしいですか？`)) return;
+    const withDifference = lines.filter((line) => line.actualQuantity !== Number(line.stock_quantity ?? 0));
+    if (withDifference.some((line) => line.differenceUnitCost == null)) {
+      setMessage("差異がある商品は差異分の単価を入力してください。");
+      return;
+    }
+    if (!confirm(`${lines.length}商品の実在庫を確定します。差異分は入力した単価で原価ロットにも反映されます。よろしいですか？`)) return;
     setSaving(true);
     setMessage("");
 
     for (const line of lines) {
-      const { error } = await supabase
-        .from("products")
-        .update({ stock_quantity: line.actualQuantity })
-        .eq("id", line.id);
-      if (error) {
-        setMessage(`保存エラー：${line.name} / ${error.message}`);
+      const { data, error } = await supabase.rpc("apply_stocktake_line", {
+        p_product_id: line.id,
+        p_counted_stock: line.actualQuantity,
+        p_difference_unit_cost: line.differenceUnitCost ?? Number(line.cost_price ?? 0),
+      });
+      if (error || data?.success === false) {
+        setMessage(`保存エラー：${line.name} / ${error?.message || data?.message || "不明なエラー"}`);
         setSaving(false);
         return;
       }
@@ -201,6 +211,8 @@ export default function StocktakePage() {
       return line ? { ...product, stock_quantity: line.actualQuantity } : product;
     }));
     setMessage(`棚卸し完了：${lines.length}商品を更新しました。`);
+    setLines([]);
+    setSelected(null);
     setSaving(false);
   };
 
@@ -232,6 +244,19 @@ export default function StocktakePage() {
                 <button onClick={() => adjust(1)} style={{ padding: "12px 18px", borderRadius: 12, border: "1px solid #d1d5db", background: "#fff", fontSize: 20 }}>＋1</button>
                 <button onClick={applyCount} style={{ padding: "12px 22px", borderRadius: 12, border: 0, background: "#111827", color: "#fff", fontWeight: 800 }}>この数量をセット</button>
               </div>
+              {Number(actualQuantity || 0) !== Number(selected.stock_quantity ?? 0) && (
+                <div style={{ marginTop: 16, background: "#fff7ed", borderRadius: 14, padding: 16 }}>
+                  <label style={{ display: "block", fontWeight: 800 }}>
+                    差異分の単価（円）
+                    <input value={differenceUnitCost} onChange={(e) => setDifferenceUnitCost(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="numeric" placeholder="例：6000" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 8, padding: 14, border: "1px solid #fdba74", borderRadius: 12, fontSize: 20, fontWeight: 800 }} />
+                  </label>
+                  <div style={{ color: "#9a3412", fontSize: 13, marginTop: 8 }}>
+                    {Number(actualQuantity || 0) > Number(selected.stock_quantity ?? 0)
+                      ? `増えた${Number(actualQuantity || 0) - Number(selected.stock_quantity ?? 0)}個をこの単価で仕入ロットに追加します（合計 ${(Number(differenceUnitCost || 0) * (Number(actualQuantity || 0) - Number(selected.stock_quantity ?? 0))).toLocaleString()}円）。`
+                      : `減った${Number(selected.stock_quantity ?? 0) - Number(actualQuantity || 0)}個は、まずこの単価のロットから減らします。`}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -244,7 +269,7 @@ export default function StocktakePage() {
             {lines.length > 0 && <button onClick={() => { if (confirm("今回の棚卸しリストを空にします。よろしいですか？")) { setLines([]); setSelected(null); setMessage("棚卸しリストをリセットしました"); } }} style={{ padding: "14px 18px", borderRadius: 14, border: "1px solid #d1d5db", background: "#fff", fontWeight: 800 }}>リセット</button>}
             <button onClick={saveAll} disabled={saving || !lines.length} style={{ padding: "14px 22px", border: 0, borderRadius: 14, background: saving || !lines.length ? "#9ca3af" : "#15803d", color: "#fff", fontWeight: 900 }}>{saving ? "保存中…" : "✓ 棚卸しを確定"}</button>
           </div>
-          {lines.length === 0 ? <p style={{ color: "#9ca3af" }}>JANをスキャンするとここに追加されます。</p> : <div style={{ overflowX: "auto", marginTop: 15 }}><table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><th style={{ textAlign: "left", padding: 10 }}>商品</th><th style={{ padding: 10 }}>JAN</th><th style={{ padding: 10 }}>システム</th><th style={{ padding: 10 }}>実在庫</th><th style={{ padding: 10 }}>差異</th></tr></thead><tbody>{lines.map((line) => <tr key={line.id}><td style={{ padding: 10, borderTop: "1px solid #eee", fontWeight: 700 }}>{line.name}</td><td style={{ padding: 10, borderTop: "1px solid #eee" }}>{line.jan_code}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center" }}>{Number(line.stock_quantity ?? 0)}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center", fontWeight: 900 }}>{line.actualQuantity}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center" }}>{line.actualQuantity - Number(line.stock_quantity ?? 0)}</td></tr>)}</tbody></table></div>}
+          {lines.length === 0 ? <p style={{ color: "#9ca3af" }}>JANをスキャンするとここに追加されます。</p> : <div style={{ overflowX: "auto", marginTop: 15 }}><table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><th style={{ textAlign: "left", padding: 10 }}>商品</th><th style={{ padding: 10 }}>JAN</th><th style={{ padding: 10 }}>システム</th><th style={{ padding: 10 }}>実在庫</th><th style={{ padding: 10 }}>差異</th><th style={{ padding: 10 }}>差異単価</th></tr></thead><tbody>{lines.map((line) => <tr key={line.id}><td style={{ padding: 10, borderTop: "1px solid #eee", fontWeight: 700 }}>{line.name}</td><td style={{ padding: 10, borderTop: "1px solid #eee" }}>{line.jan_code}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center" }}>{Number(line.stock_quantity ?? 0)}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center", fontWeight: 900 }}>{line.actualQuantity}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center" }}>{line.actualQuantity - Number(line.stock_quantity ?? 0)}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center" }}>{line.actualQuantity !== Number(line.stock_quantity ?? 0) ? `${Number(line.differenceUnitCost ?? 0).toLocaleString()}円` : "—"}</td></tr>)}</tbody></table></div>}
         </section>
 
         <section style={{ background: "#fff", borderRadius: 22, padding: 22, boxShadow: "0 4px 20px rgba(0,0,0,.06)", marginTop: 20 }}>
