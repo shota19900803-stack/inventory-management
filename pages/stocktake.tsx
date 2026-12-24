@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BrowserMultiFormatReader } from "@zxing/browser";
+import { createJanReader, janCameraConstraints } from "../lib/janScanner";
 import { supabaseBrowser } from "../lib/supabase";
 
 type Product = {
@@ -41,6 +41,26 @@ export default function StocktakePage() {
     return map;
   }, [products]);
 
+  const countedIds = useMemo(() => new Set(lines.map((line) => line.id)), [lines]);
+  const uncounted = useMemo(
+    () => products
+      .filter((product) => Number(product.stock_quantity ?? 0) > 0 && !countedIds.has(product.id))
+      .sort((a, b) => Number(b.stock_quantity ?? 0) - Number(a.stock_quantity ?? 0)),
+    [products, countedIds]
+  );
+  const uncountedUnits = uncounted.reduce((sum, product) => sum + Number(product.stock_quantity ?? 0), 0);
+
+  // 棚卸し途中で画面を閉じても続きができるよう、今回分を端末に保存する。
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("stocktake-lines");
+      if (saved) setLines(JSON.parse(saved));
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem("stocktake-lines", JSON.stringify(lines)); } catch {}
+  }, [lines]);
+
   useEffect(() => {
     const load = async () => {
       const { data, error } = await supabase
@@ -64,9 +84,9 @@ export default function StocktakePage() {
     const start = async () => {
       try {
         if (!videoRef.current) return;
-        const reader = new BrowserMultiFormatReader();
+        const reader = createJanReader();
         const controls = await reader.decodeFromConstraints(
-          { video: { facingMode: { ideal: "environment" } } },
+          janCameraConstraints,
           videoRef.current,
           (result) => {
             if (cancelled || !result) return;
@@ -118,6 +138,16 @@ export default function StocktakePage() {
     setActualQuantity(String(next));
     setJanInput(jan);
     setMessage(`${product.name} を読み取りました`);
+  };
+
+  const selectProduct = (product: Product) => {
+    const existing = lines.find((line) => line.id === product.id);
+    const next = existing?.actualQuantity ?? Number(product.stock_quantity ?? 0);
+    setSelected({ ...product, actualQuantity: next });
+    setActualQuantity(String(next));
+    setJanInput(normalizeJan(product.jan_code ?? ""));
+    setMessage(`${product.name} を選択しました`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const applyCount = () => {
@@ -204,9 +234,31 @@ export default function StocktakePage() {
         <section style={{ background: "#fff", borderRadius: 22, padding: 22, boxShadow: "0 4px 20px rgba(0,0,0,.06)", marginTop: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <div><h2 style={{ margin: 0 }}>今回の棚卸し</h2><div style={{ color: "#6b7280", marginTop: 5 }}>{lines.length}商品</div></div>
+            {lines.length > 0 && <button onClick={() => { if (confirm("今回の棚卸しリストを空にします。よろしいですか？")) { setLines([]); setSelected(null); setMessage("棚卸しリストをリセットしました"); } }} style={{ padding: "14px 18px", borderRadius: 14, border: "1px solid #d1d5db", background: "#fff", fontWeight: 800 }}>リセット</button>}
             <button onClick={saveAll} disabled={saving || !lines.length} style={{ padding: "14px 22px", border: 0, borderRadius: 14, background: saving || !lines.length ? "#9ca3af" : "#15803d", color: "#fff", fontWeight: 900 }}>{saving ? "保存中…" : "✓ 棚卸しを確定"}</button>
           </div>
           {lines.length === 0 ? <p style={{ color: "#9ca3af" }}>JANをスキャンするとここに追加されます。</p> : <div style={{ overflowX: "auto", marginTop: 15 }}><table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><th style={{ textAlign: "left", padding: 10 }}>商品</th><th style={{ padding: 10 }}>JAN</th><th style={{ padding: 10 }}>システム</th><th style={{ padding: 10 }}>実在庫</th><th style={{ padding: 10 }}>差異</th></tr></thead><tbody>{lines.map((line) => <tr key={line.id}><td style={{ padding: 10, borderTop: "1px solid #eee", fontWeight: 700 }}>{line.name}</td><td style={{ padding: 10, borderTop: "1px solid #eee" }}>{line.jan_code}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center" }}>{Number(line.stock_quantity ?? 0)}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center", fontWeight: 900 }}>{line.actualQuantity}</td><td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center" }}>{line.actualQuantity - Number(line.stock_quantity ?? 0)}</td></tr>)}</tbody></table></div>}
+        </section>
+
+        <section style={{ background: "#fff", borderRadius: 22, padding: 22, boxShadow: "0 4px 20px rgba(0,0,0,.06)", marginTop: 20 }}>
+          <h2 style={{ margin: 0 }}>⚠️ まだ棚卸ししていない在庫あり商品</h2>
+          <div style={{ color: "#6b7280", marginTop: 5 }}>
+            {uncounted.length}商品 / 合計{uncountedUnits.toLocaleString()}個。倉庫で見つからなければ、登録だけ残っている在庫の可能性があります。商品をタップすると棚卸し対象にできます。
+          </div>
+          {uncounted.length === 0 ? <p style={{ color: "#15803d", fontWeight: 800 }}>在庫あり商品はすべて棚卸し済みです🎉</p> : (
+            <div style={{ overflowX: "auto", marginTop: 15 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr><th style={{ textAlign: "left", padding: 10 }}>商品</th><th style={{ padding: 10 }}>JAN</th><th style={{ padding: 10 }}>システム在庫</th></tr></thead>
+                <tbody>{uncounted.map((product) => (
+                  <tr key={product.id} onClick={() => selectProduct(product)} style={{ cursor: "pointer" }}>
+                    <td style={{ padding: 10, borderTop: "1px solid #eee", fontWeight: 700 }}>{product.name}</td>
+                    <td style={{ padding: 10, borderTop: "1px solid #eee" }}>{product.jan_code || "JANなし"}</td>
+                    <td style={{ padding: 10, borderTop: "1px solid #eee", textAlign: "center", fontWeight: 900 }}>{Number(product.stock_quantity ?? 0)}個</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
         </section>
       </div>
 
