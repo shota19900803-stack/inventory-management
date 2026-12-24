@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BrowserMultiFormatReader } from "@zxing/browser";
+import type { BrowserMultiFormatReader } from "@zxing/browser";
+import { createJanReader, janCameraConstraints } from "../lib/janScanner";
 import { supabaseBrowser } from "../lib/supabase";
 
 type Product = {
@@ -196,9 +197,9 @@ export default function BulkRakutenPricePanel({ products, visible }: { products:
     const start = async () => {
       try {
         if (!videoRef.current) return;
-        const reader = new BrowserMultiFormatReader();
+        const reader = createJanReader();
         scannerRef.current = reader;
-        const controls = await reader.decodeFromConstraints({ video: { facingMode: { ideal: "environment" } } }, videoRef.current, (result) => {
+        const controls = await reader.decodeFromConstraints(janCameraConstraints, videoRef.current, (result) => {
           if (cancelled || !result) return;
           const jan = cleanJan(result.getText());
           if (jan.length !== 13) return;

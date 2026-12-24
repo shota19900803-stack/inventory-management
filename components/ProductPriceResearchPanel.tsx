@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BrowserMultiFormatReader } from "@zxing/browser";
+import { createJanReader, janCameraConstraints } from "../lib/janScanner";
 
 type Product = {
   id: string;
@@ -117,8 +117,8 @@ export default function ProductPriceResearchPanel({ products, visible }: { produ
     const start = async () => {
       try {
         if (!videoRef.current) return;
-        const reader = new BrowserMultiFormatReader();
-        const controls = await reader.decodeFromConstraints({ video: { facingMode: { ideal: "environment" } } }, videoRef.current, (result) => {
+        const reader = createJanReader();
+        const controls = await reader.decodeFromConstraints(janCameraConstraints, videoRef.current, (result) => {
           if (cancelled || !result) return;
           const jan = cleanJan(result.getText());
           if (jan.length !== 13) return;

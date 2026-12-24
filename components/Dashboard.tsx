@@ -354,9 +354,8 @@ useEffect(() => {
         return;
       }
 
-      const ZXingBrowser = await import("@zxing/browser");
-      const Reader = ZXingBrowser.BrowserMultiFormatReader as any;
-      const reader = new Reader();
+      const { createJanReader, janCameraConstraints } = await import("../lib/janScanner");
+      const reader = createJanReader() as any;
 
       scannerRef.current = reader;
 
@@ -366,13 +365,7 @@ useEffect(() => {
 
       const controls =
         await reader.decodeFromConstraints(
-          {
-            video: {
-              facingMode: {
-                ideal: "environment",
-              },
-            },
-          },
+          janCameraConstraints,
           videoRef.current,
           (result, error) => {
             if (cancelled) {
