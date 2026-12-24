@@ -51,15 +51,22 @@ export default function StocktakePage() {
   const uncountedUnits = uncounted.reduce((sum, product) => sum + Number(product.stock_quantity ?? 0), 0);
 
   // 棚卸し途中で画面を閉じても続きができるよう、今回分を端末に保存する。
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("stocktake-lines");
-      if (saved) setLines(JSON.parse(saved));
+      const parsed = saved ? JSON.parse(saved) : [];
+      if (Array.isArray(parsed) && parsed.length) {
+        setLines(parsed);
+        setMessage(`一時保存していた棚卸しの続きを復元しました（${parsed.length}商品）`);
+      }
     } catch {}
+    setRestored(true);
   }, []);
   useEffect(() => {
+    if (!restored) return;
     try { window.localStorage.setItem("stocktake-lines", JSON.stringify(lines)); } catch {}
-  }, [lines]);
+  }, [lines, restored]);
 
   useEffect(() => {
     const load = async () => {
